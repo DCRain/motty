@@ -145,6 +145,9 @@ jobs:
           repository: vivaui/viva
           ref: ${{ env.VIVA_REF }}
           path: viva
+      - name: Apply the Viva Windows keyboard patch
+        shell: bash
+        run: git -C motty show HEAD:third_party/viva/windows-raw-terminal-translation.patch | git -C viva apply --ignore-space-change -
       # setup-go's cache key is the go.sum hash alone, so the first job to save
       # claims it and later runs can only restore that frozen snapshot. The test
       # jobs keep their own build cache below instead, restored to the previous
@@ -153,6 +156,9 @@ jobs:
         with:
           go-version-file: motty/go.mod
           cache: false
+      - name: Test Viva Windows keyboard translation
+        working-directory: viva
+        run: go test ./internal/platform/windows -run '^(TestRawTerminalConsumesPrintableChordBeforeTranslation|TestTheShortcutRulesNameTheKeysTheSystemKeeps|TestCaptureRulesBlockHostHotkeysWhileKeepingModifiersAndLocks)$'
       - name: Locate the Go caches
         id: go-cache
         shell: bash

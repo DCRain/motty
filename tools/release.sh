@@ -310,6 +310,11 @@ git -C "$viva_repo" worktree add -q --detach "$work/viva" "$viva_ref"
 # committed source, without downloading or copying the object database.
 git clone -q --shared --no-checkout "$here" "$work/motty"
 git -C "$work/motty" checkout -q --detach "$commit"
+viva_keyboard_patch=third_party/viva/windows-raw-terminal-translation.patch
+if want windows && [ -f "$work/motty/$viva_keyboard_patch" ]; then
+	git -C "$work/motty" show "HEAD:$viva_keyboard_patch" |
+		git -C "$work/viva" apply --ignore-space-change -
+fi
 (cd "$work/viva" && go build -o "$work/viva-cli" ./cmd/viva)
 
 cd "$work/motty"

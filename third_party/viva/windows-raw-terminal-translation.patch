@@ -1,0 +1,141 @@
+diff --git a/internal/platform/windows/shortcut_queue_windows_test.go b/internal/platform/windows/shortcut_queue_windows_test.go
+index d3495393..af957e55 100644
+--- a/internal/platform/windows/shortcut_queue_windows_test.go
++++ b/internal/platform/windows/shortcut_queue_windows_test.go
+@@ -6,9 +6,43 @@ import (
+ 	"testing"
+ 	"time"
+ 
++	"github.com/vivaui/viva/internal/input"
+ 	"github.com/vivaui/viva/internal/platform"
+ )
+ 
++func TestRawTerminalConsumesPrintableChordBeforeTranslation(t *testing.T) {
++	var keys []platform.KeyEvent
++	state := windowState{
++		textEnabled: true,
++		textInput: platform.TextInput{
++			Terminal: true, KeyReleases: true, DisableIME: true,
++		},
++		config: platform.Config{
++			OnKey: func(event platform.KeyEvent) (platform.Frame, error) {
++				keys = append(keys, event)
++				return platform.Frame{}, nil
++			},
++		},
++	}
++	const scan = 0x02<<16 | 1
++	if state.offerRawTerminalKey('1', scan, 0) {
++		t.Fatal("plain digit must reach character translation")
++	}
++	if !state.offerRawTerminalKey('1', scan, input.ModifierMeta) ||
++		!state.offerRawTerminalKey('1', scan|1<<30, input.ModifierMeta) {
++		t.Fatal("raw digit chord must bypass character translation")
++	}
++	state.keyUp('1', scan|1<<31, 0)
++	if len(keys) != 3 || keys[0].Text != "1" || keys[0].Repeat ||
++		!keys[1].Repeat || !keys[2].Release || keys[0].Code != keys[2].Code {
++		t.Fatalf("unexpected raw events: %+v", keys)
++	}
++	state.textInput.DisableIME = false
++	if state.offerRawTerminalKey('1', scan, input.ModifierMeta) {
++		t.Fatal("IME-enabled terminal must retain native translation")
++	}
++}
++
+ // Queue actual Win32 key messages so the real TranslateMessage/WM_CHAR path
+ // proves a consumed printable key cannot type into the newly focused editor.
+ func TestQueuedShortcutDoesNotGenerateACharacterAfterChangingTextInput(t *testing.T) {
+diff --git a/internal/platform/windows/shortcut_windows.go b/internal/platform/windows/shortcut_windows.go
+index fd7f786a..ed90a09d 100644
+--- a/internal/platform/windows/shortcut_windows.go
++++ b/internal/platform/windows/shortcut_windows.go
+@@ -135,6 +135,10 @@ func offerQueuedShortcut(event *message) (handled bool) {
+ 		state.shortcutOffered = false
+ 		return true
+ 	}
++	if state.offerRawTerminalKey(event.First, event.Second, mods) {
++		state.shortcutOffered = false
++		return true
++	}
+ 	// A terminal owns its Alt chords just as an accelerator owns a shortcut.
+ 	// Consume them before TranslateMessage can enqueue WM_SYSCHAR: consuming
+ 	// WM_SYSKEYDOWN later in windowProc cannot retract that menu message.
+@@ -155,3 +159,11 @@ func offerQueuedShortcut(event *message) (handled bool) {
+ 	state.shortcutOffered = true
+ 	return false
+ }
++
++// A raw chord can also translate to a character (for example Win+1).
++// Handle it before TranslateMessage so the terminal receives only the key.
++func (state *windowState) offerRawTerminalKey(first, second uintptr, mods input.Modifiers) bool {
++	return state.wantsKeyReleases() && state.textInput.DisableIME && !state.imeComposing &&
++		printableKey(first) && mods&(input.ModifierControl|input.ModifierMeta|input.ModifierAlt) != 0 &&
++		!altGrHeld() && state.keyDown(first, second, mods)
++}
+diff --git a/internal/platform/windows/system_shortcuts_windows.go b/internal/platform/windows/system_shortcuts_windows.go
+index be8cdb78..a640f820 100644
+--- a/internal/platform/windows/system_shortcuts_windows.go
++++ b/internal/platform/windows/system_shortcuts_windows.go
+@@ -189,7 +189,9 @@ func (state *windowState) takeSystemShortcut(kind uintptr, event *kbdLLHook) boo
+ // eaten before host RegisterHotKey or earlier hooks can act on it.
+ func shortcutKeyBelongsToCapture(vk uint32, down, tookPress bool) bool {
+ 	if !down {
+-		return tookPress || vk == vkLeftWin || vk == vkRightWin
++		// A Win press can reach the shell before the window regains focus.
++		// Let the shell see its release in that case.
++		return tookPress
+ 	}
+ 	switch vk {
+ 	case 0,
+@@ -210,15 +212,12 @@ func shortcutKeyBelongsToCapture(vk uint32, down, tookPress bool) bool {
+ // Windows key and every chord it starts, Alt+Tab, Alt+Esc and Ctrl+Esc (which includes
+ // Ctrl+Shift+Esc). The release of a key whose press was eaten is eaten as well.
+ func shortcutKeyBelongsToSystem(vk uint32, down, altDown, tookPress bool) bool {
+-	if !down && tookPress {
+-		return true
++	if !down {
++		return tookPress
+ 	}
+ 	if vk == vkLeftWin || vk == vkRightWin {
+ 		return true // the Windows key alone opens the Start menu
+ 	}
+-	if !down {
+-		return false
+-	}
+ 	held := func(keys ...uintptr) bool {
+ 		for _, key := range keys {
+ 			if asyncKeyDown(key) {
+diff --git a/internal/platform/windows/system_shortcuts_windows_test.go b/internal/platform/windows/system_shortcuts_windows_test.go
+index 242a0eb6..2d18514c 100644
+--- a/internal/platform/windows/system_shortcuts_windows_test.go
++++ b/internal/platform/windows/system_shortcuts_windows_test.go
+@@ -172,12 +172,16 @@ func containsKey(keys []input.Key, want input.Key) bool {
+ // The press of a shortcut key is eaten with its release, so the Start menu does not open when
+ // the Windows key is let go; and the rules name exactly the keys the system keeps.
+ func TestTheShortcutRulesNameTheKeysTheSystemKeeps(t *testing.T) {
+-	if !shortcutKeyBelongsToSystem(vkLeftWin, true, false, false) || !shortcutKeyBelongsToSystem(vkRightWin, false, false, false) {
++	if !shortcutKeyBelongsToSystem(vkLeftWin, true, false, false) || !shortcutKeyBelongsToSystem(vkRightWin, false, false, true) {
+ 		t.Error("the Windows key alone is not taken")
+ 	}
+ 	if !shortcutKeyBelongsToSystem(0x41, false, false, true) {
+ 		t.Error("the release of a key whose press was eaten was not eaten")
+ 	}
++	if shortcutKeyBelongsToSystem(vkLeftWin, false, false, false) ||
++		shortcutKeyBelongsToSystem(vkRightWin, false, false, false) {
++		t.Error("release of a Windows key pressed outside capture must reach the shell")
++	}
+ 	if shortcutKeyBelongsToSystem(0x41, true, false, false) || shortcutKeyBelongsToSystem(0x41, false, false, false) {
+ 		t.Error("an ordinary key was taken")
+ 	}
+@@ -202,8 +206,8 @@ func TestCaptureRulesBlockHostHotkeysWhileKeepingModifiersAndLocks(t *testing.T)
+ 	if shortcutKeyBelongsToCapture(vkF1, false, false) {
+ 		t.Error("release of an untaken non-Win key was captured")
+ 	}
+-	if !shortcutKeyBelongsToCapture(vkLeftWin, false, false) || !shortcutKeyBelongsToCapture(vkRightWin, false, false) {
+-		t.Error("bare Windows key release was not captured")
++	if shortcutKeyBelongsToCapture(vkLeftWin, false, false) || shortcutKeyBelongsToCapture(vkRightWin, false, false) {
++		t.Error("release of a Windows key pressed outside capture must reach the shell")
+ 	}
+ 	for _, vk := range []uint32{
+ 		vkShift, vkLShift, vkRShift,
