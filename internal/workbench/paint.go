@@ -781,12 +781,6 @@ func (state *State) retryWindowPage() {
 	state.beginMenus()
 }
 
-// windowRendererConfig applies the device's choice when Viva creates a renderer.
-func (state *State) windowRendererConfig(config app.Config) app.Config {
-	config.D3D11LowMemoryUploads = state.options.D3D11Renderer && state.d3d11LowMemoryUploads
-	return config
-}
-
 // CanvasConfig attaches Viva's page routes and clipboard to the workbench's
 // own painter. Both the native window and the browser host use this page.
 func (state *State) CanvasConfig(base app.Config) app.Config {
@@ -801,7 +795,7 @@ func (state *State) CanvasConfig(base app.Config) app.Config {
 // window's Paint stays its own, because it also paints the panes, the docks and
 // the bodies the page only lays out.
 func (state *State) WindowConfig(base app.Config) app.Config {
-	config := state.CanvasConfig(state.windowRendererConfig(base))
+	config := state.CanvasConfig(base)
 	if state.options.TerminalTransparency {
 		if state.options.DynamicWindowTransparency {
 			config.WindowTransparency = func() bool {
@@ -860,6 +854,7 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 	}
 	deactivate := config.OnDeactivate
 	config.OnDeactivate = func() gfx.EventResult {
+		state.cancelCtrlCArm()
 		state.tabHover = windowTabHover{}
 		state.appLockWindowDeactivated()
 		state.setMenuBarTerminalInput(false)
@@ -877,11 +872,20 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 		}
 		return gfx.EventResult{}
 	}
+	focusLost := config.OnFocusLost
+	config.OnFocusLost = func() gfx.EventResult {
+		state.cancelCtrlCArm()
+		if focusLost != nil {
+			return focusLost()
+		}
+		return gfx.EventResult{}
+	}
 	// A lock may arrive between the previous paint and the next input. Do not
 	// let a stale business control in the page consume that event before the
 	// workbench handler can check the profile lock.
 	key, shortcut, pointer, input := config.OnKey, config.OnShortcut, config.OnPointer, config.TextInput
 	config.OnKey = func(event gfx.KeyEvent) gfx.EventResult {
+		state.observeCtrlCKey(event)
 		if state.modal == modalAppLock && state.appLockBusy() {
 			return gfx.EventResult{Handled: true}
 		}
@@ -900,12 +904,16 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 		return result
 	}
 	config.OnShortcut = func(event gfx.KeyEvent) gfx.EventResult {
+		state.observeCtrlCKey(event)
 		if state.appAccessBlocked() || state.modal == modalAppLock {
 			return state.Shortcut(event)
 		}
 		return shortcut(event)
 	}
 	config.OnPointer = func(event gfx.PointerEvent) gfx.EventResult {
+		if event.Kind == gfx.PointerDown {
+			state.cancelCtrlCArm()
+		}
 		if state.modal == modalAppLock && state.appLockBusy() {
 			return gfx.EventResult{Handled: true}
 		}
@@ -941,6 +949,7 @@ func (state *State) WindowConfig(base app.Config) app.Config {
 // the wheel over its backdrop: the panel keeps still behind it, as it did when
 // its list was painted by hand and the window's own handler saw the event first.
 func (state *State) scrollWindow(event gfx.ScrollEvent) gfx.EventResult {
+	state.cancelCtrlCArm()
 	state.tabHover = windowTabHover{}
 	if state.appAccessBlocked() {
 		return gfx.EventResult{Handled: true}
@@ -3819,14 +3828,21 @@ func (state *State) paintHostTreeRowControls(canvas *gfx.Canvas, row gfx.Rect, h
 	}
 }
 
-// fitHostTags picks the tags of a host whose labels fit whole in width, in order,
-// and returns how many there are.
+// fitHostTags picks the tags of a host whose labels fit whole in width, in
+// order. When the first tag alone exceeds width, it is shortened with an
+// ellipsis so the cell does not appear empty.
 func (state *State) fitHostTags(canvas *gfx.Canvas, host Host, width float32, shown *[maxHostTags]string) int {
 	count, used := 0, float32(0)
 	for remaining := host.Tags; remaining != "" && count < len(shown); {
 		tag, tail, found := strings.Cut(remaining, ", ")
 		labelWidth := canvas.TextWidthWeight(tag, metrics.FontSizeS, gfx.WeightMedium)
 		if used+labelWidth > width {
+			if count == 0 {
+				if label := fitTagLabel(canvas, tag, width); label != "" {
+					shown[0] = label
+					return 1
+				}
+			}
 			break
 		}
 		shown[count] = tag
@@ -3838,6 +3854,17 @@ func (state *State) fitHostTags(canvas *gfx.Canvas, host Host, width float32, sh
 		remaining = tail
 	}
 	return count
+}
+
+func fitTagLabel(canvas *gfx.Canvas, tag string, width float32) string {
+	if tag == "" || width <= 0 {
+		return ""
+	}
+	label := canvas.FitLine(tag, metrics.FontSizeS, gfx.WeightMedium, width)
+	if label == "" || canvas.TextWidthWeight(label, metrics.FontSizeS, gfx.WeightMedium) > width {
+		return ""
+	}
+	return label
 }
 
 func (state *State) paintHostCatalogIcon(canvas *gfx.Canvas, host Host, bounds gfx.Rect, background gfx.Color) {
@@ -4888,10 +4915,8 @@ func (state *State) declareMoveHostGroupDialog() {
 	})
 }
 
-// The delete-a-group dialog's body is the two choice rows; a refusal notice,
-// when shown, adds its measured lines above them.
 const (
-	groupDeleteChoiceRows = float32(130)
+	groupDeleteChoiceRows = float32(130) // Fixed body height of the snippet group delete dialog.
 	groupDeleteNoticeLine = float32(20)
 	groupDeleteNoticeGap  = float32(4)
 )
@@ -4900,26 +4925,15 @@ const (
 // dialog: two radio choices for what happens to the hosts in it.
 func (state *State) declareHostGroupDeleteDialog() {
 	m := state.messages.HostGroupActions
-	body := groupDeleteChoiceRows
-	if state.dialogError != "" {
-		// The reason can name a host, so it may wrap: give it as many lines as its
-		// words take at the body's width, measured the way it is drawn.
-		probe := dialogContentRect(ui.Canvas(), *ui.PageTheme(), dialogViewport(), 480, "", body)
-		var scratch [8]string
-		lines := ui.Canvas().WrapLines(scratch[:0], state.dialogError, metrics.FontSizeS, gfx.WeightMedium, max(probe.Body.Width, 1), math.MaxInt32)
-		body += float32(len(lines))*groupDeleteNoticeLine + groupDeleteNoticeGap
-	}
-	layout := dialogContentRect(ui.Canvas(), *ui.PageTheme(), dialogViewport(), 480, "", body)
+	layout := dialogContentRect(ui.Canvas(), *ui.PageTheme(), dialogViewport(), 480, "", 0)
 	description := elide(ui.Canvas(), state.groupActions.path, ui.PageTheme().Metrics.FontSizeM, gfx.WeightRegular, layout.Header.Width)
-	viewport := dialogViewport()
-	height := dialogContentHeight(ui.Canvas(), *ui.PageTheme(), viewport, 480, description, body)
 	dialog := ui.Dialog(ui.DialogSpec{
-		Title: m.Delete, Description: description, Width: 480, Height: height, Layer: dialogLayer,
+		Title: m.Delete, Description: description, Width: 480, Layer: dialogLayer,
 		Scope: dialogScope, DismissID: hitMoveGroupDismiss, CloseID: hitMoveGroupClose, InitialFocusID: hitGroupDeleteParent,
 	})
 	dialog.Body(func() {
 		choices := state.groupDeleteChoices()
-		ui.Column().Fill().Children(func() {
+		ui.Column().FillWidth().Gap(groupDeleteNoticeGap).Children(func() {
 			// A deletion the parent group cannot take is refused, and the dialog
 			// is the only place that can say why: it stays open, so the reason
 			// goes here rather than into the status line behind the scrim.
@@ -4928,12 +4942,11 @@ func (state *State) declareHostGroupDeleteDialog() {
 					ui.Paragraph(state.dialogError, 0).FontSize(metrics.FontSizeS).Weight(gfx.WeightMedium).Color(state.pal.danger).LineHeight(groupDeleteNoticeLine)
 				})
 			}
-			// The body's remaining 130 pixels are the two choices' rows, as the
-			// hand-painted group stretched them: a radio centres its circle and
-			// label in the row.
-			ui.RadioGroup().Fill().Children(func() {
-				ui.Radio(&state.groupActions.ungroup, false, choices[0], ui.WithID(hitGroupDeleteParent)).Grow(1)
-				ui.Radio(&state.groupActions.ungroup, true, choices[1], ui.WithID(hitGroupDeleteUngroup)).Grow(1)
+			// Keep the standard radio height. Center the group by its natural
+			// width, capped at the dialog body so long labels still elide.
+			ui.RadioGroup().MaxWidthPercent(100).Self(ui.Center).Children(func() {
+				ui.Radio(&state.groupActions.ungroup, false, choices[0], ui.WithID(hitGroupDeleteParent)).Justify(ui.Start)
+				ui.Radio(&state.groupActions.ungroup, true, choices[1], ui.WithID(hitGroupDeleteUngroup)).Justify(ui.Start)
 			})
 		})
 	})

@@ -391,6 +391,7 @@ type Session struct {
 	// mcpOwner is runtime-only; a restored or manually created tab has no owner.
 	mcpOwner         string
 	remoteLogs       *remoteLogView
+	forwards         *sessionForwards
 	pendingSnippet   *boundSnippet
 	workspaceCommand WorkspaceCommand     // immutable workspace configuration for this session
 	loginResults     []LoginCommandResult // results of post-login commands executed in this session
@@ -516,6 +517,10 @@ type Session struct {
 	dialedStepApproval string
 	// An interactive remote command for this tab only; it is not persisted as a host setting.
 	containerCommand string
+	// containerToolOverride is the container CLI chosen in the container manager
+	// for this session only. Nil inherits from the host and a pointer to an
+	// empty string forces automatic discovery. The selected value is immutable.
+	containerToolOverride *string
 	// localLaunchCommand is the one-shot command a launch request runs in this
 	// local shell when it is ready; it is cleared when armed, so a reconnect
 	// never replays it.
@@ -607,8 +612,9 @@ type Session struct {
 	// of asking it again. A new terminal connection forgets it.
 	fileConnectionSeparate bool
 	// notified is when this terminal last had a notification shown.
-	notified  time.Duration
-	didNotify bool
+	notified     time.Duration
+	didNotify    bool
+	notifyUnread bool
 	// belled is when this terminal last rang the bell.
 	belled  time.Duration
 	didBell bool
