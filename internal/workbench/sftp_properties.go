@@ -38,6 +38,7 @@ const filePropertiesRowHeight float32 = 34
 // already carry the metadata transferred with the folder listing, so opening the
 // dialog needs no connection or filesystem round trip.
 type sftpFileProperties struct {
+	storage    *storagePropertyPanel
 	open       bool
 	folder     string
 	local      bool
@@ -67,6 +68,9 @@ func (selection *sftpSelectionProperties) addSize(result sftpSizeResult) bool {
 }
 
 func (properties *sftpFileProperties) close() {
+	if properties.storage != nil && properties.storage.cancel != nil {
+		properties.storage.cancel()
+	}
 	if properties.cancelSize != nil {
 		properties.cancelSize()
 	}
@@ -414,6 +418,9 @@ func (state *State) sftpFilePropertiesRows(properties *sftpFileProperties) []sft
 	if entry.LinkTarget != "" {
 		rows = append(rows, sftpPropertyRow{label: m.PropertiesLinkTarget, value: entry.LinkTarget})
 	}
+	if properties.storage != nil {
+		rows = append(rows, properties.storageRows(state.storagePropertyText())...)
+	}
 	return rows
 }
 
@@ -469,13 +476,16 @@ func (state *State) declareSFTPFileProperties(viewport gfx.Rect, properties *sft
 	name := state.sftpPropertiesName(properties)
 	height := dialogContentHeight(ui.Canvas(), *ui.PageTheme(), viewport, contentWidth, name,
 		float32(len(rows))*filePropertiesRowHeight)
+	if properties.storage != nil {
+		height = min(viewport.Height-32, height+82)
+	}
 	dialog := ui.Dialog(ui.DialogSpec{
 		Title: m.PropertiesTitle, Description: name,
 		Width: contentWidth, Height: height, Layer: dialogLayer,
 		Scope: dialogScope, DismissID: hitFilePropertiesDismiss, CloseID: hitFilePropertiesClose, InitialFocusID: hitFilePropertiesClose,
 	})
 	dialog.Body(func() {
-		ui.Column().Fill().PadSides(2, 4, 0, 4).Children(func() {
+		renderRows := func() {
 			for index, row := range rows {
 				if index > 0 {
 					ui.Slot().Height(1).Background(state.pal.line)
@@ -487,14 +497,30 @@ func (state *State) declareSFTPFileProperties(viewport gfx.Rect, properties *sft
 						LineHeight(20).Grow(1).Ellipsis()
 				})
 			}
+		}
+		body := ui.Column().Fill().PadSides(2, 4, 0, 4)
+		if properties.storage == nil {
+			body.Children(renderRows)
+			return
+		}
+		body.Children(func() {
+			ui.Scroll().Grow(1).MinHeight(0).FillWidth().Scrollbars().Children(renderRows)
+			state.storagePropertyControls(properties.storage)
 		})
 	})
 	dialog.Footer(func() {
-		state.dialogActionFooter(components.ButtonAction{ID: hitFilePropertiesClose, Label: state.messages.LabelWindowClose, Variant: components.ButtonSecondary})
+		actions := []components.ButtonAction{{ID: hitFilePropertiesClose, Label: state.messages.LabelWindowClose, Variant: components.ButtonSecondary}}
+		if properties.storage != nil {
+			actions = append(actions, state.storagePropertyActions(properties.storage)...)
+		}
+		state.dialogActionFooter(actions...)
 	})
 }
 
 func (state *State) clickFileProperties(id gfx.ID) {
+	if state.clickStorageProperties(&state.fileProperties, id) {
+		return
+	}
 	if id != hitFilePropertiesDismiss && id != hitFilePropertiesClose {
 		return
 	}
@@ -505,6 +531,10 @@ func (state *State) clickFileProperties(id gfx.ID) {
 func (w *sftpWindow) clickFileProperties(id gfx.ID) bool {
 	if !w.fileProperties.open {
 		return false
+	}
+	if w.owner.clickStorageProperties(&w.fileProperties, id) {
+		w.invalidate()
+		return true
 	}
 	if id == hitFilePropertiesDismiss || id == hitFilePropertiesClose {
 		w.fileProperties.close()

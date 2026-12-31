@@ -266,6 +266,7 @@ var transferQueueOrder atomic.Uint64
 
 // Entry is one remote directory item prepared for presentation.
 type Entry struct {
+	ETag        string
 	Name        string
 	Size        int64
 	Mode        os.FileMode
@@ -458,6 +459,7 @@ type request struct {
 type transferRecord struct {
 	request  request
 	snapshot TransferSnapshot
+	streamed map[string]bool
 	settled  bool
 	// paused holds the transfer back; active says a goroutine is running it.
 	paused, active bool
@@ -2228,9 +2230,15 @@ func (worker *Worker) execute(next request) Result {
 	client := held.sub.remote
 	switch next.operation {
 	case OperationDownload:
-		result.Files, result.Bytes, result.Resumed, result.Err = worker.download(held, next, generation)
+		if remote, ok := client.(StreamRemote); ok && next.sink == nil && next.archiveCommand == nil {
+			worker.streamTransfer(ctx, remote, next, generation, &result)
+		} else {
+			result.Files, result.Bytes, result.Resumed, result.Err = worker.download(held, next, generation)
+		}
 	case OperationUpload:
-		if next.policy == ExistingKeepBoth && len(next.archiveSources) == 0 {
+		if remote, ok := client.(StreamRemote); ok && next.archiveCommand == nil {
+			worker.streamTransfer(ctx, remote, next, generation, &result)
+		} else if next.policy == ExistingKeepBoth && len(next.archiveSources) == 0 {
 			worker.uploadKeepBoth(client, next, generation, &result)
 		} else {
 			result.Files, result.Bytes, result.Resumed, result.Err = worker.upload(client, next, generation, &result.Skipped)
@@ -2592,6 +2600,9 @@ func entriesFrom(infos []os.FileInfo) []Entry {
 			continue
 		}
 		entry := Entry{Name: info.Name(), Size: info.Size(), Mode: info.Mode(), ModTime: info.ModTime()}
+		if storage, ok := info.(StorageEntry); ok {
+			entry.ETag = storage.ETag
+		}
 		switch stat := info.Sys().(type) {
 		case *sftp.FileStat:
 			if stat != nil {
@@ -5206,7 +5217,7 @@ func (worker *Worker) scanRemote(client transferRemote, remotePath string, recur
 	return plan, bytes, err
 }
 
-func scanRemoteTree(client transferRemote, remotePath string, recursive bool, parallel int, proceed func() bool) ([]remotePlanItem, int64, error) {
+func scanRemoteTree(client statRemoteFiles, remotePath string, recursive bool, parallel int, proceed func() bool) ([]remotePlanItem, int64, error) {
 	if proceed != nil && !proceed() {
 		return nil, 0, ErrCanceled
 	}
@@ -6817,7 +6828,9 @@ func statRemote(client Remote, remotePath string) (os.FileInfo, error) {
 	return nil, fmt.Errorf("sftp: the remote cannot describe %s", remotePath)
 }
 
-func remoteLstat(client transferRemote, remotePath string) (os.FileInfo, bool, error) {
+func remoteLstat(client interface {
+	Lstat(string) (os.FileInfo, error)
+}, remotePath string) (os.FileInfo, bool, error) {
 	info, err := client.Lstat(remotePath)
 	if err == nil {
 		return info, true, nil

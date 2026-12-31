@@ -145,6 +145,8 @@ func (order sftpWindowSort) compare(a, b *sftpRow) int {
 		result = compareSFTPOwnership(a.entry.Group, b.entry.Group, a.entry.GID, b.entry.GID, a.entry.HasOwner, b.entry.HasOwner)
 	case sftpColumnPermissions:
 		result = cmp.Compare(sftpPermissionBits(a.entry.Mode), sftpPermissionBits(b.entry.Mode))
+	case sftpColumnETag:
+		result = strings.Compare(a.entry.ETag, b.entry.ETag)
 	default:
 		result = strings.Compare(a.sortName, b.sortName)
 	}

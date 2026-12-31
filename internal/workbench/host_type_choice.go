@@ -154,6 +154,8 @@ var hostTypeCatalog = [...]hostTypeSpec{
 		icon: icons.FolderOpen, port: "22", aliases: "sftp file transfer",
 		desc: func(m i18n.HostTypeMessages) string { return m.DescSFTP },
 	},
+	storageS3Type,
+	storageWebDAVType,
 	{
 		kind: connectionWeb, group: hostTypeGroupFilesWeb, tone: hostTypeToneWeb,
 		icon: icons.Globe, port: "HTTPS", aliases: "web http https browser url panel",
@@ -269,7 +271,7 @@ func (state *State) hostTypeMatches(spec hostTypeSpec, query string) bool {
 		return true
 	}
 	label := strings.ToLower(state.hostConnectionChoiceLabel(spec.kind))
-	desc := strings.ToLower(spec.desc(state.messages.HostTypes))
+	desc := strings.ToLower(state.hostTypeDescription(spec))
 	port := strings.ToLower(spec.port)
 	return strings.Contains(label, query) ||
 		strings.Contains(spec.aliases, query) ||
@@ -289,6 +291,9 @@ func (state *State) visibleHostTypeSpecs() []hostTypeSpec {
 	count := 0
 	for _, spec := range hostTypeCatalog {
 		if spec.kind == connectionWSL && !allowWSL {
+			continue
+		}
+		if spec.kind.protocol().storage() && browserPlatform() {
 			continue
 		}
 		if query != "" && !state.hostTypeMatches(spec, query) {
@@ -414,7 +419,7 @@ func (state *State) declareHostTypeSidebarItem(spec hostTypeSpec, active bool) u
 		HitWith(id, label, gfx.HitOptions{
 			Role:     gfx.RoleButton,
 			Selected: active,
-			Hint:     spec.desc(state.messages.HostTypes),
+			Hint:     state.hostTypeDescription(spec),
 		})
 	if focused {
 		row = row.Stroke(1.5, withAlpha(pal.focus, 0.65))
@@ -560,7 +565,7 @@ func (state *State) declareHostTypeChooserCard(spec hostTypeSpec, active bool) u
 	canvas := ui.Canvas()
 	id := hitHostTypeChoice.At(int(spec.kind))
 	label := state.hostConnectionChoiceLabel(spec.kind)
-	desc := spec.desc(state.messages.HostTypes)
+	desc := state.hostTypeDescription(spec)
 	hovered := canvas != nil && canvas.Hovered() == id
 	focused := canvas != nil && canvas.FocusVisible() == id
 

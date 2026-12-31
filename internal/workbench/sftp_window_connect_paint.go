@@ -64,6 +64,9 @@ func (w *sftpWindow) declarePaneConnecting(side int, tab *sftpPaneTab, bounds gf
 		title = m.HostStateFailed
 		if s.err != nil {
 			detail = s.err.Error()
+			if s.host.Protocol.storage() {
+				detail = storageErrorText(m.Storage, s.err)
+			}
 			if s.host.Protocol == protocolFTP {
 				var certificate *tls.CertificateVerificationError
 				switch {

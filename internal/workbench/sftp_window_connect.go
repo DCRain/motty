@@ -99,6 +99,15 @@ func (tab *sftpPaneTab) dialResolved(automatic bool) {
 	s.err, s.hostKey, s.identity = nil, sshconn.HostKeyInfo{}, ""
 	s.pendingSecretName, s.pendingSecretValue = "", ""
 	s.endpoint = sshconn.Endpoint{Host: s.host.Address, Port: s.host.Port, User: state.login(s.host)}
+	if s.host.Protocol.storage() {
+		s.conn = state.newStorageConn(s.host, state.notifyFor(s))
+		if s.relay != nil {
+			s.relay.set(w.invalidate)
+		}
+		state.pumpSFTPConnections()
+		w.invalidate()
+		return
+	}
 	if s.host.Protocol == protocolFTP {
 		s.conn = state.newFTPConn(s.host, state.notifyFor(s))
 		s.relay.set(w.invalidate)

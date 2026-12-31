@@ -124,12 +124,18 @@ const (
 	connectionWeb
 	connectionFTP
 	connectionSFTP
+	connectionS3
+	connectionWebDAV
 )
 
 func (kind hostConnectionType) protocol() hostProtocol {
 	switch kind {
 	case connectionMosh, connectionET, connectionSSH:
 		return protocolSSH
+	case connectionS3:
+		return protocolS3
+	case connectionWebDAV:
+		return protocolWebDAV
 	case connectionSFTP:
 		return protocolSFTP
 	case connectionFTP:
@@ -199,6 +205,10 @@ func (editor *hostEditor) connectionType() hostConnectionType {
 		return connectionSSH
 	}
 	switch editor.protocol {
+	case protocolS3:
+		return connectionS3
+	case protocolWebDAV:
+		return connectionWebDAV
 	case protocolSFTP:
 		return connectionSFTP
 	case protocolFTP:
@@ -227,7 +237,7 @@ func (editor *hostEditor) connectionType() hostConnectionType {
 
 // hostConnectionChoices are the connection types the host dialog offers, in
 // the order its chooser lists them.
-var hostConnectionChoices = [...]hostConnectionType{connectionSSH, connectionTelnet, connectionSerial, connectionVNC, connectionRDP, connectionSPICE, connectionADB, connectionMosh, connectionET, connectionWeb, connectionFTP, connectionSFTP, connectionLocal, connectionWSL}
+var hostConnectionChoices = [...]hostConnectionType{connectionSSH, connectionTelnet, connectionSerial, connectionVNC, connectionRDP, connectionSPICE, connectionADB, connectionMosh, connectionET, connectionWeb, connectionFTP, connectionSFTP, connectionS3, connectionWebDAV, connectionLocal, connectionWSL}
 
 // The segmented choices of the host form. Each is a Choice of the form's own
 // page, declared at the row its layout reserved.
@@ -260,6 +270,10 @@ func (state *State) hostConnectionChoiceLabel(kind hostConnectionType) string {
 // hostProtocolChoiceLabel names one protocol as the form's choice shows it.
 func (state *State) hostProtocolChoiceLabel(protocol hostProtocol) string {
 	switch protocol {
+	case protocolS3:
+		return "S3"
+	case protocolWebDAV:
+		return "WebDAV"
 	case protocolSFTP:
 		return "SFTP"
 	case protocolFTP:
@@ -428,6 +442,8 @@ func (state *State) declareHostEndpointSlots(parent ui.Box, rowHeight float32) {
 			// the line settings rather than sharing one with them, where its
 			// labels would be cut.
 			slots.third = ui.Slot().Height(rowHeight)
+		case protocolS3, protocolWebDAV:
+			state.declareStorageEndpoint(rowHeight)
 		case protocolTelnet, protocolFTP:
 			ui.Row().Height(rowHeight).Gap(8).Children(func() {
 				slots.address = ui.Slot().Grow(1)
@@ -1038,6 +1054,10 @@ func (state *State) hostEndpointRows() int {
 	switch state.editor.protocol {
 	case protocolSerial:
 		return 4
+	case protocolS3:
+		return 7
+	case protocolWebDAV:
+		return 5
 	case protocolTelnet, protocolFTP:
 		return 3
 	case protocolADB:

@@ -45,6 +45,8 @@ func (state *State) sftpColumnLabel(key sftpColumnKey) string {
 		return state.messages.SFTPWindow.PropertiesOwner
 	case sftpColumnGroup:
 		return state.messages.SFTPWindow.PropertiesGroup
+	case sftpColumnETag:
+		return "ETag"
 	case sftpColumnPermissions:
 		return state.messages.SFTPWindow.PropertiesPermissions
 	}
@@ -100,6 +102,7 @@ var sftpDisplaySettingsOrder = [sftpColumnCount]sftpColumnKey{
 	sftpColumnGroup,
 	sftpColumnSize,
 	sftpColumnModified,
+	sftpColumnETag,
 }
 
 func (prefs *sftpColumnPreferences) entryByKey(key sftpColumnKey) *sftpColumnEntry {

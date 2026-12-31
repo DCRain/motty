@@ -90,6 +90,7 @@ func ChineseVariant(tag string) Language {
 // Messages is the complete set of user-visible workbench strings. Adding a
 // language means adding one field initialization, not touching call sites.
 type Messages struct {
+	Storage           StorageMessages
 	ACL               ACLMessages
 	ConnectionTimings ConnectionTimingsMessages
 	Themes            ThemeMessages
@@ -1904,6 +1905,7 @@ type Messages struct {
 // For returns the catalog for one language.
 func For(language Language) Messages {
 	m := catalogFor(language)
+	m.Storage = storageMessages(language)
 	if runtime.GOOS == "js" {
 		m.AISettings.webMCP(language)
 	}

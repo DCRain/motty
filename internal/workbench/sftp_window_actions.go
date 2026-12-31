@@ -103,6 +103,9 @@ func (w *sftpWindow) selectionActions(side int) []sftpWindowAction {
 
 // FTP has no shell, ownership API or atomic no-replace rename.
 func (tab *sftpPaneTab) supportsFileAction(id gfx.ID) bool {
+	if tab.session.host.Protocol.storage() {
+		return storageFileAction(id)
+	}
 	if tab.isLocal() || tab.session.host.Protocol != protocolFTP {
 		return true
 	}
@@ -137,6 +140,7 @@ func (w *sftpWindow) fileAction(side int, id gfx.ID) {
 		}
 		w.fileProperties.close()
 		w.fileProperties = properties
+		w.fileProperties.loadStorage(tab.session.conn, w.invalidate)
 		w.owner.calculateSFTPPropertiesSize(view, folder, &w.fileProperties)
 		return
 	}

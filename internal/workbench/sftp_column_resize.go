@@ -22,7 +22,7 @@ const (
 	sftpCompactMinName      = float32(90)
 )
 
-var sftpColumnMinimums = [sftpColumnCount]float32{sftpColumnMinName, sftpColumnMinSize, sftpColumnMinModified, 56, 56, sftpColumnMinPermissions}
+var sftpColumnMinimums = [sftpColumnCount]float32{sftpColumnMinName, sftpColumnMinSize, sftpColumnMinModified, 56, 56, sftpColumnMinPermissions, 160}
 
 var sftpColumnResizeHits = tree.Feature("sftp-column-resize")
 
@@ -34,7 +34,7 @@ var (
 // measureSFTPColumnText measures localized headers at the current interface font.
 func (state *State) measureSFTPColumnText(canvas *gfx.Canvas, prefs sftpColumnPreferences) {
 	// Reserve both sort directions so toggling the arrow never moves a divider.
-	for key := sftpColumnSize; key <= sftpColumnPermissions; key++ {
+	for key := sftpColumnSize; key < sftpColumnCount; key++ {
 		if !prefs.enabled(key) {
 			continue
 		}

@@ -1117,6 +1117,11 @@ func (state *State) startConnectionWithSize(session *Session, host Host, automat
 		state.finishStartingConnection(session, automatic)
 		return
 	}
+	if host.Protocol.storage() {
+		session.conn = state.newStorageConn(host, state.notifyFor(session))
+		state.finishStartingConnection(session, automatic)
+		return
+	}
 	if host.Protocol == protocolFTP {
 		// An FTP host has no shell to run. A tab is never opened for one (see
 		// createHostSession), so this is the route a restored or linked session

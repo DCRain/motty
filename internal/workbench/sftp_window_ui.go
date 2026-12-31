@@ -618,6 +618,11 @@ func (w *sftpWindow) declarePane(s *sftpWindowScratch, side int, tab *sftpPaneTa
 
 	columnAreaWidth := max(viewportRowWidth-16, 0)
 	prefs, compactColumns := w.owner.sftpPanelColumnPreferences(columnAreaWidth, sftpColumnNameGap, local)
+	if !tab.session.host.Protocol.storage() {
+		if etag := prefs.entryByKey(sftpColumnETag); etag != nil {
+			etag.Enabled = false
+		}
+	}
 	s.columns, s.compactColumns = prefs, compactColumns
 	icon := func(id gfx.ID, glyph uint8, hint string, disabled bool, style iconButtonStyle) {
 		s.recordButton(w.owner.declareIconButton(id, glyph, hint, disabled, style).Size(sftpButton, sftpButton), id)

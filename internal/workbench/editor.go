@@ -28,7 +28,8 @@ import (
 // hostEditor holds the New Host dialog state: one text editor per field.
 // Keyboard focus belongs to the runtime; the dialog never tracks it.
 type hostEditor struct {
-	expect expectDraft
+	storageForm storageEditor
+	expect      expectDraft
 	// sshDefaults are the Connection settings' defaults for the new SSH host
 	// being added: in the form while it is on SSH, out of it on another
 	// protocol. Nil when the form edits or copies a saved host.
@@ -422,6 +423,10 @@ func (editor *hostEditor) validate(hosts []Host, ignoreID uint32, messages i18n.
 			editor.advancedOpen = true
 			return messages.SettingsLocalStartupInvalid
 		}
+	} else if editor.protocol.storage() {
+		if err := editor.validateStorage(); err != nil {
+			return storageErrorText(messages.Storage, err)
+		}
 	} else if editor.protocol == protocolADB {
 		if !validEndpoint(protocolADB, editor.value(fieldAddress)) {
 			return messages.Tools.ADBInvalid
@@ -563,6 +568,7 @@ func (editor *hostEditor) supportsPasswordTOTP() bool {
 }
 
 func (editor *hostEditor) load(host Host) {
+	editor.storageForm.load(host.Storage)
 	editor.expect = expectDraft{}
 	editor.sshDefaults, editor.sshOverrides = nil, sshOverrides{}
 	editor.newSSHPort = 0
@@ -773,6 +779,10 @@ func (editor *hostEditor) host(id uint32) Host {
 		Protocol:   editor.protocol,
 		Encoding:   editor.encoding,
 		AppendTOTP: editor.supportsPasswordTOTP() && editor.appendTOTP,
+	}
+	if host.Protocol.storage() {
+		host.Address = strings.TrimSpace(host.Address)
+		host.Storage = editor.storageForm.settings()
 	}
 	if host.isWSL() {
 		host.Address, host.User = editor.wslDistro, ""

@@ -314,6 +314,7 @@ func (hub *AIHub) catalog(mode gate.Mode) []tools.Spec {
 	catalog = append(catalog, desktopLocalProxyTools()...)
 	catalog = append(catalog, desktopSessionTools()...)
 	catalog = append(catalog, desktopSerialTools()...)
+	catalog = append(catalog, storageAgentCatalog(mode == gate.ModeAllowAll)...)
 	if mode == gate.ModeAllowAll {
 		catalog = tools.AppendHostTerminals(catalog, true, true)
 	}
@@ -790,6 +791,9 @@ func (hub *AIHub) dispatch(ctx context.Context, name string, raw []byte) gate.Re
 		return gate.Result{Text: errAppLocked.Error(), IsError: true, Denied: true}
 	}
 	defer cancel()
+	if isStorageAgentTool(name) {
+		return hub.runStorageAgentTool(ctx, name, raw)
+	}
 	if tools.IsRawTerminalTool(name) && hub.commandBlocklist().Enabled() {
 		return gate.Result{Text: gate.ErrRawTerminalInputBlocked.Error(), IsError: true, Denied: true}
 	}

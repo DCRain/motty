@@ -306,6 +306,7 @@ func (state *State) openCopyHostID(id uint32) {
 	state.selectedHostID = host.ID
 	state.cancelHostTest()
 	state.editor.load(host)
+	state.editor.storageForm.agentRead, state.editor.storageForm.agentSign = false, false
 	if host.isWSL() {
 		state.listWSLDistros()
 	}
@@ -786,7 +787,7 @@ func hostPasswordSecretName(host Host) (string, bool) {
 		if !host.Auth.usesPassword() {
 			return "", false
 		}
-	case protocolTelnet, protocolVNC, protocolRDP, protocolSPICE, protocolFTP:
+	case protocolTelnet, protocolVNC, protocolRDP, protocolSPICE, protocolFTP, protocolS3, protocolWebDAV:
 	default:
 		return "", false
 	}

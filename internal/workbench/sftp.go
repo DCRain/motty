@@ -1000,6 +1000,7 @@ func (state *State) clickSFTP(id gfx.ID) {
 	}
 	if id == hitSFTPProperties {
 		if folder := view.active(); state.openSFTPProperties(folder, view.local) {
+			state.fileProperties.loadStorage(session.conn, state.options.Invalidate)
 			state.calculateSFTPPropertiesSize(view, folder, &state.fileProperties)
 		}
 		return
@@ -1919,7 +1920,7 @@ func sameSFTPListing(rows []sftpRow, entries []sftpclient.Entry) bool {
 }
 
 func sameSFTPEntry(left, right sftpclient.Entry) bool {
-	return left.Name == right.Name && left.Size == right.Size && left.Mode == right.Mode && left.ModTime.Equal(right.ModTime)
+	return left.Name == right.Name && left.Size == right.Size && left.Mode == right.Mode && left.ETag == right.ETag && left.ModTime.Equal(right.ModTime)
 }
 
 func sameResolvedSFTPListing(rows []sftpRow, entries []sftpclient.Entry) bool {
@@ -4445,6 +4446,7 @@ func (row *sftpRow) metadata() *[sftpColumnCount - 1]string {
 			sftpColumnOwner - 1:       sftpOwnershipValue(entry.Owner, entry.UID, entry.HasOwner),
 			sftpColumnGroup - 1:       sftpOwnershipValue(entry.Group, entry.GID, entry.HasOwner),
 			sftpColumnPermissions - 1: sftpPermissionText(entry.Mode),
+			sftpColumnETag - 1:        storageETag(entry.ETag),
 		}
 	}
 	return row.columns

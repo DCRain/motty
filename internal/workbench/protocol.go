@@ -45,6 +45,8 @@ const (
 	protocolSPICE
 	protocolFTP
 	protocolSFTP
+	protocolS3
+	protocolWebDAV
 )
 
 const (
@@ -55,9 +57,12 @@ const (
 // SFTP shares SSH authentication and routing, but is never a shell or jump host.
 func (p hostProtocol) usesSSH() bool { return p == protocolSSH || p == protocolSFTP }
 
-func (p hostProtocol) filesOnly() bool { return p == protocolFTP || p == protocolSFTP }
+func (p hostProtocol) filesOnly() bool { return p == protocolFTP || p == protocolSFTP || p.storage() }
 
 func (host Host) fileEndpoint() bool {
+	if host.Protocol.storage() && browserPlatform() {
+		return false
+	}
 	return (host.isSSH() && !host.bootTerminal() || host.Protocol.filesOnly()) && host.ID != localHostID
 }
 
@@ -271,6 +276,7 @@ func parseHostSixelMode(value string) hostSixelMode {
 // in a host catalog. Fields a protocol does not use stay empty, and a file
 // without any of them describes an SSH host as before.
 type savedTransport struct {
+	Storage       *storageSettings  `json:"storage,omitempty"`
 	FTPMode       ftpclient.TLSMode `json:"ftp_mode,omitempty"`
 	ContainerTool string            `json:"container_tool,omitempty"`
 	Protocol      string            `json:"protocol,omitempty"`    // Empty for SSH, otherwise the protocol name in lowercase.
@@ -442,6 +448,9 @@ type savedDesktopRegion struct {
 }
 
 func (host Host) transport() savedTransport {
+	if host.Protocol.storage() {
+		return savedTransport{Protocol: host.Protocol.storageName(), Storage: &host.Storage}
+	}
 	transport := savedTransport{Proxy: savedHostProxy(host.Proxy), Credential: host.Credential,
 		ProxyProfile: host.ProxyProfile, ProxyBypass: host.ProxyBypass,
 		AppendTOTP: host.supportsPasswordTOTP() && host.AppendTOTP,
@@ -591,6 +600,8 @@ func (host *Host) applyTransport(transport savedTransport) bool {
 	host.EnterCRLF = false
 	host.DeleteKeys = term.DeleteKeys{}
 	switch transport.Protocol {
+	case "s3", "webdav":
+		return host.restoreStorage(transport)
 	case "", "ssh", "sftp":
 		if !transport.SSHOptions.Valid() {
 			return false
@@ -770,6 +781,9 @@ func (transport savedTransport) deleteKeys() term.DeleteKeys {
 // validEndpoint reports whether address can name a destination of the protocol:
 // a host name for the network protocols, a device name for a serial port.
 func validEndpoint(protocol hostProtocol, address string) bool {
+	if protocol.storage() {
+		return validStorageURL(address)
+	}
 	if protocol == protocolWeb {
 		return validWebURL(address)
 	}
@@ -828,6 +842,9 @@ func sameEndpoint(a Host, b Host) bool {
 		return localStartupKey(a.Address) == localStartupKey(b.Address) &&
 			localStartupKey(a.LocalDirectory) == localStartupKey(b.LocalDirectory) &&
 			a.LoginCommand == b.LoginCommand
+	}
+	if a.Protocol.storage() && a.Storage != b.Storage {
+		return false
 	}
 	if a.Protocol == protocolFTP && a.FTPMode != b.FTPMode {
 		return false
@@ -1100,6 +1117,8 @@ func hostTarget(host Host) string {
 		return host.Address
 	case protocolWeb:
 		return host.Address
+	case protocolS3, protocolWebDAV:
+		return host.Address
 	case protocolSFTP:
 		address := host.Address
 		if host.Port != defaultPort || strings.Contains(address, ":") {
@@ -1132,6 +1151,10 @@ func hostTarget(host Host) string {
 // normalizeEndpoint gives a host the port its protocol defaults to when it has
 // none, and takes the account and port away from one that has no use for them.
 func (host *Host) normalizeEndpoint() {
+	if host.Protocol.storage() {
+		host.Port = 0
+		return
+	}
 	if host.Protocol != protocolADB {
 		host.AutoMirror = false
 	}

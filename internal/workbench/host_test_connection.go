@@ -97,7 +97,7 @@ func (state *State) hostTestSignature() [sha256.Size]byte {
 		editor.value(fieldAddress), "\x00", editor.value(fieldPort), "\x00", username, "\x00",
 		editor.promptUsername, editor.auth, editor.identity, "\x00", editor.credential, "\x00", editor.password.String(), "\x00", editor.passphrase.String(), "\x00",
 		proxy, editor.proxyProfile, editor.proxyBypass, editor.proxyPassword, "\x00",
-		editor.supportsPasswordTOTP() && editor.appendTOTP, editor.otpRemove, editor.value(fieldOTP))))
+		editor.supportsPasswordTOTP() && editor.appendTOTP, editor.otpRemove, editor.value(fieldOTP), editor.storageForm.settings())))
 }
 
 // draftSecrets answers the secrets typed into the form ahead of the vault's own,
@@ -120,7 +120,7 @@ func (secrets draftSecrets) Get(name string) (string, bool, error) {
 // hostTestAvailable reports whether the open form describes something a test can
 // dial: an SSH host. Telnet, serial and desktop hosts have no login to check.
 func (state *State) hostTestAvailable() bool {
-	return state.modal == modalNewHost && state.editor.protocol == protocolSSH
+	return state.modal == modalNewHost && (state.editor.protocol == protocolSSH || state.editor.protocol.storage())
 }
 
 // startHostTest dials the host in the form.
@@ -138,6 +138,10 @@ func (state *State) startHostTestWithUsername(user string) {
 	test.signature = state.hostTestSignature()
 	if state.editor.value(fieldAddress) == "" {
 		test.finish(hostTestFailed, m.HostTestNoAddress)
+		return
+	}
+	if state.editor.protocol.storage() {
+		state.startStorageHostTest()
 		return
 	}
 	if _, ok := state.editor.portNumber(); !ok {
@@ -258,6 +262,10 @@ func (state *State) pumpHostTest() {
 
 func (state *State) finishFailedHostTest(status sshconn.Status) {
 	test, m, err := &state.hostTest, state.messages, status.Err
+	if state.editor.protocol.storage() && err != nil {
+		test.finish(hostTestFailed, storageErrorText(m.Storage, err))
+		return
+	}
 	switch {
 	case errors.Is(err, sshconn.ErrHostKeyChanged):
 		test.finish(hostTestFailed, m.ConnChangedShort)

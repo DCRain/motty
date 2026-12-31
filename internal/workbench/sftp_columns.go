@@ -17,6 +17,7 @@ const (
 	sftpColumnOwner
 	sftpColumnGroup
 	sftpColumnPermissions
+	sftpColumnETag
 	sftpColumnCount
 )
 
@@ -40,6 +41,7 @@ func defaultSFTPColumnPreferences() sftpColumnPreferences {
 		{Key: sftpColumnGroup},
 		{Key: sftpColumnSize, Enabled: true},
 		{Key: sftpColumnModified, Enabled: true},
+		{Key: sftpColumnETag},
 	}}
 }
 
@@ -160,7 +162,7 @@ func (prefs sftpColumnPreferences) withDetails() sftpColumnPreferences {
 		return prefs
 	}
 	for i := range prefs.entries {
-		if prefs.entries[i].Key >= sftpColumnOwner {
+		if prefs.entries[i].Key >= sftpColumnOwner && prefs.entries[i].Key <= sftpColumnPermissions {
 			prefs.entries[i].Enabled = true
 		}
 	}
@@ -170,7 +172,7 @@ func (prefs sftpColumnPreferences) withDetails() sftpColumnPreferences {
 // detailsEnabled reports whether any ownership or permission column is shown.
 func (prefs sftpColumnPreferences) detailsEnabled() bool {
 	for _, entry := range prefs.entries {
-		if entry.Key >= sftpColumnOwner && entry.Enabled {
+		if entry.Key >= sftpColumnOwner && entry.Key <= sftpColumnPermissions && entry.Enabled {
 			return true
 		}
 	}
@@ -230,7 +232,7 @@ func (prefs sftpColumnPreferences) settingsValue() string {
 	return value
 }
 
-var sftpColumnNames = [sftpColumnCount]string{"name", "size", "modified", "owner", "group", "permissions"}
+var sftpColumnNames = [sftpColumnCount]string{"name", "size", "modified", "owner", "group", "permissions", "etag"}
 
 func sftpColumnKeyName(key sftpColumnKey) string {
 	return sftpColumnNames[key]

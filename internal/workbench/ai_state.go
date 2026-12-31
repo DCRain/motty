@@ -1349,6 +1349,18 @@ func (state *State) aiSendRequest(fresh bool, pending *aiPendingRun, answerOnly 
 	}
 	if ai.mode == agent.ModeAgent {
 		config.Tools = tools.InApp()
+		if !browserPlatform() && !state.elevated {
+			config.Tools = append(config.Tools, storageAgentCatalog(true)...)
+			config.RunTool = func(ctx context.Context, name string, raw []byte) gate.Result {
+				if isStorageAgentTool(name) {
+					if name == storageSign && config.Gate.Approver == nil {
+						return storageAgentError(errStorageAgentDenied)
+					}
+					return state.runStorageAgentTool(ctx, name, raw, true, config.Gate.Approver)
+				}
+				return config.Gate.Run(ctx, name, raw)
+			}
+		}
 		if !web.Default().Supported() {
 			config.Tools = slices.DeleteFunc(config.Tools, func(spec tools.Spec) bool {
 				return spec.Name == tools.NameWebSearch || spec.Name == tools.NameWebFetch
