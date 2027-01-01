@@ -577,6 +577,9 @@ type Messages struct {
 	X11RemoteModeOff                        string
 	X11RemoteModeLocal                      string
 	X11RemoteModeLAN                        string
+	X11ForceClosePrompt                     string
+	X11ForceCloseAction                     string
+	X11ForceCloseWait                       string
 	X11RemoteLocalDescription               string
 	X11RemoteLANDescription                 string
 	X11RemoteDisplay                        string
@@ -634,6 +637,7 @@ type Messages struct {
 	VaultSaveFailedFmt                      string
 	VaultKeyLost                            string
 	VaultTooLarge                           string
+	VaultConflict                           string
 	VaultUnavailable                        string
 	VaultCorruptFmt                         string
 	VaultCleared                            string
