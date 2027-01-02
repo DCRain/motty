@@ -1373,6 +1373,7 @@ type Messages struct {
 	KeySavePassphraseFmt        string
 	KeySavePassphraseSubmit     string
 	KeyPassphraseWrong          string
+	KeyPassphraseNotNeeded      string
 	KeyPassphraseSavedFmt       string
 	KeyPassphraseRemovedFmt     string
 	KeyPassphraseHostHint       string
