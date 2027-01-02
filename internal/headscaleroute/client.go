@@ -72,16 +72,17 @@ type Manager struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu      sync.Mutex
-	pending string
-	last    map[string]Status
-	closed  bool
-	jobs    sync.WaitGroup
+	mu           sync.Mutex
+	pending      string
+	last         map[string]Status
+	closed       bool
+	jobs         sync.WaitGroup
+	measureSlots chan struct{}
 }
 
 func New(dir string) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Manager{dir: dir, binary: systemClient(runtime.GOOS), ctx: ctx, cancel: cancel, last: make(map[string]Status)}
+	return &Manager{dir: dir, binary: systemClient(runtime.GOOS), ctx: ctx, cancel: cancel, last: make(map[string]Status), measureSlots: make(chan struct{}, ProbeConcurrency)}
 }
 
 func (m *Manager) Close() {
@@ -133,7 +134,11 @@ func (m *Manager) start(p Profile, authKey string, automatic bool) {
 }
 
 func (m *Manager) command(ctx context.Context, arguments ...string) *exec.Cmd {
-	command := exec.CommandContext(ctx, m.clientPath(), arguments...)
+	binary := m.clientPath()
+	if runtime.GOOS == "darwin" && binary == macBundledClient {
+		arguments = append([]string{"--socket=" + macBundledSocket}, arguments...)
+	}
+	command := exec.CommandContext(ctx, binary, arguments...)
 	if runtime.GOOS == "darwin" {
 		command.Env = append(command.Environ(), "TAILSCALE_BE_CLI=1")
 	}

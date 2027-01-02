@@ -3,6 +3,7 @@ package workbench
 import (
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/gfx"
 	"motty/internal/headscaleroute"
@@ -23,6 +24,12 @@ func TestHeadscaleSidebarAndConnectedPage(t *testing.T) {
 		Name: "server", Online: true, DNSName: "server.example.test",
 		Addresses: []netip.Addr{netip.MustParseAddr("100.64.0.3"), netip.MustParseAddr("fd7a:115c:a1e0::3")},
 	}}
+
+	measuredAt := time.Date(2027, 1, 2, 13, 42, 57, 0, time.UTC)
+	key := headscaleMeasurementKey{profile: active, address: state.headscalePage.nodes[0].Addresses[0]}
+	state.headscalePage.probes.measurements = map[headscaleMeasurementKey]headscaleMeasurement{
+		key: {result: headscaleroute.Measurement{Latency: 17 * time.Millisecond, At: measuredAt}},
+	}
 
 	size := gfx.Size{Width: 1200, Height: 800}
 	var canvas gfx.Canvas
@@ -47,6 +54,9 @@ func TestHeadscaleSidebarAndConnectedPage(t *testing.T) {
 			if !canvasTextContains(&canvas, label) {
 				t.Errorf("width %g is missing %q", width, label)
 			}
+		}
+		if !canvasTextContains(&canvas, "17ms") || canvasTextContains(&canvas, measuredAt.Format("15:04:05")) {
+			t.Errorf("width %g: expected latency without a measurement timestamp", width)
 		}
 		if got, want := canvasTextContains(&canvas, "Addresses"), width == 1440; got != want {
 			t.Errorf("width %g: table heading visible = %v, want %v", width, got, want)

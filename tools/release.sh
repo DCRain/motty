@@ -138,6 +138,8 @@ release_assets() {
 	cat <<-EOF
 	motty-$1-darwin-arm64.dmg
 	motty-$1-darwin-amd64.dmg
+	motty-$1-darwin-arm64.pkg
+	motty-$1-darwin-amd64.pkg
 	motty-$1-darwin-arm64.zip
 	motty-$1-darwin-amd64.zip
 	motty-$1-linux-arm64.tar.gz
@@ -364,6 +366,9 @@ if want windows && [ -f "$work/motty/$viva_keyboard_patch" ]; then
 	git -C "$work/motty" show "HEAD:$viva_keyboard_patch" |
 		git -C "$work/viva" apply --ignore-space-change -
 fi
+if want linux; then
+	git -C "$work/viva" apply --ignore-space-change "$work/motty/third_party/viva/linux-native-package-hooks.patch" || exit 1
+fi
 (cd "$work/viva" && go build -o "$work/viva-cli" ./cmd/viva)
 
 cd "$work/motty"
@@ -481,10 +486,14 @@ if want mac; then
 	for arch in arm64 amd64; do
 		package darwin "$arch" -o "$work/mac-$arch/Motty.app" --format zip,dmg
 		cp "$work/mac-$arch/"motty-*.zip "$work/mac-$arch/"motty-*.dmg "$out/"
+		bash tools/macos-system-network/package.sh "$work/mac-$arch/Motty.app" "$arch" "$version" \
+			"$out/motty-$version-darwin-$arch.pkg" || exit 1
 	done
 fi
 if want linux; then
 	echo "== Linux"
+	export VIVA_LINUX_EXTRA_DEPENDS=tailscale
+	export VIVA_LINUX_POST_INSTALL="$work/motty/tools/linux-system-network/post-install.sh"
 	# The PKGBUILD installs the released tar.gz; its source URL names the exact
 	# asset of this release, or the version-less mirror copy when there is no
 	# repository to name (a local build).
@@ -545,6 +554,8 @@ if [ "$strict" = 1 ]; then
 	if want mac; then
 		have 'motty-*-darwin-arm64.dmg'
 		have 'motty-*-darwin-amd64.dmg'
+		have 'motty-*-darwin-arm64.pkg'
+		have 'motty-*-darwin-amd64.pkg'
 		# The zip is what the in-app updater downloads (update.StableName).
 		have 'motty-*-darwin-arm64.zip'
 		have 'motty-*-darwin-amd64.zip'

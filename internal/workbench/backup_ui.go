@@ -333,6 +333,14 @@ func (state *State) backupDocument() (backup.Document, error) {
 			}
 		}
 	}
+	if h := desktopHeadscale; h != nil && !state.elevated {
+		preferences, err := h.backupPreferences()
+		if err != nil {
+			return backup.Document{}, err
+		}
+		document.HeadscalePreferences = preferences
+	}
+
 	return document, nil
 }
 
@@ -440,7 +448,31 @@ func (err *partialRestoreError) Error() string { return err.cause.Error() }
 // before changing anything when the restore cannot go through, and a
 // *partialRestoreError, with the hosts restored, when part of it could not.
 func (state *State) applyBackup(document backup.Document) (hosts int, err error) {
-	return state.applyBackupScope(document, syncScope{})
+	preferences := document.HeadscalePreferences
+	h := desktopHeadscale
+	if preferences != nil {
+		if !validHeadscalePreferences(*preferences) {
+			return 0, backup.ErrNotBackup
+		}
+		if h != nil && !state.elevated && state.secrets.vault == nil {
+			for _, secret := range document.Secrets {
+				if !secret.Deleted && strings.HasPrefix(secret.Name, "headscale:") {
+					return 0, vault.ErrUnavailable
+				}
+			}
+		}
+	}
+	hosts, err = state.applyBackupScope(document, syncScope{})
+	if err != nil || preferences == nil || h == nil || state.elevated {
+		return hosts, err
+	}
+	if err := h.restorePreferences(*preferences); err != nil {
+		return hosts, &partialRestoreError{cause: err}
+	}
+	state.leaveHeadscalePage()
+	state.headscalePage.selectNetwork("")
+	state.invalidateWindow()
+	return hosts, nil
 }
 
 // applyBackupScope is applyBackup for a selection of what to restore: the

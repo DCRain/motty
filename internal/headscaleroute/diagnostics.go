@@ -38,7 +38,22 @@ type Measurement struct {
 	At      time.Time
 }
 
+// ProbeConcurrency bounds real CLI probes across all Motty windows.
+const ProbeConcurrency = 3
+
 func (m *Manager) Measure(ctx context.Context, p Profile, address netip.Addr) (Measurement, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(m.ctx, cancel)
+	defer stop()
+	select {
+	case m.measureSlots <- struct{}{}:
+		defer func() { <-m.measureSlots }()
+	case <-ctx.Done():
+		return Measurement{}, ctx.Err()
+	}
+	ctx, timeout := context.WithTimeout(ctx, 10*time.Second)
+	defer timeout()
 	nodes, err := m.Nodes(ctx, p)
 	if err != nil {
 		return Measurement{}, err

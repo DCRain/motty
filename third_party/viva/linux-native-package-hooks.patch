@@ -1,0 +1,90 @@
+diff --git a/cmd/viva/package_tarball.go b/cmd/viva/package_tarball.go
+index 510ac964e..91811e3b1 100644
+--- a/cmd/viva/package_tarball.go
++++ b/cmd/viva/package_tarball.go
+@@ -202,10 +202,19 @@ func packageLinux(request packageRequest) error {
+ 			return err
+ 		}
+ 	}
++	extraDepends := strings.Fields(os.Getenv("VIVA_LINUX_EXTRA_DEPENDS"))
++	var postInstall []byte
++	if path := os.Getenv("VIVA_LINUX_POST_INSTALL"); path != "" && (request.wants("deb") || request.wants("rpm")) {
++		postInstall, err = os.ReadFile(path)
++		if err != nil {
++			return fmt.Errorf("read Linux post-install hook: %w", err)
++		}
++	}
+ 	if request.wants("deb") {
+ 		spec := linuxApplication(plan, program, category, icons)
+-		spec.Depends = debDepends(loaded.Linux.Depends)
++		spec.Depends = append(debDepends(loaded.Linux.Depends), extraDepends...)
+ 		spec.Recommends = debRecommends(loaded.Linux.Depends)
++		spec.PostInstall = postInstall
+ 		if debName, err = spec.FileName(); err != nil {
+ 			return err
+ 		}
+@@ -216,9 +225,10 @@ func packageLinux(request packageRequest) error {
+ 	if request.wants("rpm") {
+ 		spec := rpmpkg.Package{
+ 			App:        linuxApplication(plan, program, category, icons),
+-			Requires:   linuxRPMRuntimeDepends,
++			Requires:   append(append([]string(nil), linuxRPMRuntimeDepends...), extraDepends...),
+ 			Recommends: linuxRPMRuntimeRecommends,
+ 		}
++		spec.App.PostInstall = postInstall
+ 		rpmName, err := spec.FileName()
+ 		if err != nil {
+ 			return err
+diff --git a/tools/debpkg/debpkg.go b/tools/debpkg/debpkg.go
+index 27d674eaa..4c9de41ef 100644
+--- a/tools/debpkg/debpkg.go
++++ b/tools/debpkg/debpkg.go
+@@ -60,6 +60,8 @@ type Package struct {
+ 	// required to run it, such as a GPU driver where the program falls back
+ 	// to a CPU renderer.
+ 	Recommends []string
++	// PostInstall is the optional executable postinst maintainer script.
++	PostInstall []byte
+ 	// Program is the executable's bytes.
+ 	Program []byte
+ 	// Icons are the hicolor sizes, from linuxicon.Render; none for no icon.
+@@ -260,10 +262,14 @@ func (pkg Package) Write(output io.Writer) error {
+ 	modified := tarball.SourceDate()
+ 
+ 	var controlTar bytes.Buffer
+-	if err := tarball.WriteTar(&controlTar, []tarball.File{
++	controlFiles := []tarball.File{
+ 		{Path: "control", Data: control, Mode: 0o644},
+ 		{Path: "md5sums", Data: MD5Sums(files), Mode: 0o644},
+-	}, ".", modified); err != nil {
++	}
++	if len(pkg.PostInstall) > 0 {
++		controlFiles = append(controlFiles, tarball.File{Path: "postinst", Data: pkg.PostInstall, Mode: 0o755})
++	}
++	if err := tarball.WriteTar(&controlTar, controlFiles, ".", modified); err != nil {
+ 		return err
+ 	}
+ 	var dataTar bytes.Buffer
+diff --git a/tools/rpmpkg/rpmpkg.go b/tools/rpmpkg/rpmpkg.go
+index 4031bb7c9..a4b7376fb 100644
+--- a/tools/rpmpkg/rpmpkg.go
++++ b/tools/rpmpkg/rpmpkg.go
+@@ -298,6 +298,9 @@ func (pkg Package) headerEntries(name, nevr, arch string, files []installedFile,
+ 			stringArrayTag(tagRequireVersion, make([]string, len(pkg.Requires))),
+ 		)
+ 	}
++	if len(pkg.App.PostInstall) > 0 {
++		entries = append(entries, stringTag(tagPostIn, string(pkg.App.PostInstall)), stringArrayTag(tagPostInProg, []string{"/bin/sh"}))
++	}
+ 	if len(pkg.Recommends) > 0 {
+ 		entries = append(entries,
+ 			stringArrayTag(tagRecommendName, pkg.Recommends),
+@@ -483,6 +486,8 @@ const (
+ const (
+ 	tagName              = 1000
+ 	tagVersion           = 1001
++	tagPostIn            = 1024
++	tagPostInProg        = 1086
+ 	tagRelease           = 1002
+ 	tagSummary           = 1004
+ 	tagDescription       = 1005

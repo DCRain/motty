@@ -17,6 +17,8 @@ func checksumsFor(t *testing.T, signatures []byte) (map[string]string, []byte) {
 	lines := []string{
 		strings.Repeat("a", 64) + "  motty-0.1.6-darwin-arm64.dmg",
 		strings.Repeat("b", 64) + "  motty-0.1.6-darwin-amd64.dmg",
+		strings.Repeat("a", 64) + "  motty-0.1.6-darwin-arm64.pkg",
+		strings.Repeat("b", 64) + "  motty-0.1.6-darwin-amd64.pkg",
 		strings.Repeat("c", 64) + "  motty-0.1.6-darwin-arm64.zip",
 		strings.Repeat("d", 64) + "  motty-0.1.6-darwin-amd64.zip",
 		strings.Repeat("e", 64) + "  motty-0.1.6-linux-arm64.tar.gz",
@@ -61,8 +63,8 @@ func TestParseChecksums(t *testing.T) {
 
 func TestExpectedAssetsCoversTheMatrix(t *testing.T) {
 	assets := expectedAssets(testVersion, "")
-	if len(assets) != 22 {
-		t.Fatalf("expected 22 assets, got %d", len(assets))
+	if len(assets) != 24 {
+		t.Fatalf("expected 24 assets, got %d", len(assets))
 	}
 	for _, asset := range []string{"motty-0.1.6-linux-amd64.tar.gz", "motty-0.1.6-linux-arm64.AppImage", "motty_0.1.6_arm64.deb", "motty-0.1.6-1.x86_64.rpm", "motty-0.1.6-windows-amd64.zip", "SHA256SUMS", "SIGNATURES"} {
 		found := false

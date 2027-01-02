@@ -17,6 +17,7 @@ import (
 	"golang.org/x/crypto/argon2"
 
 	"motty/internal/configstore"
+	"motty/internal/headscaleroute"
 	"motty/internal/vault"
 )
 
@@ -38,8 +39,15 @@ type Document struct {
 	KnownHosts string `json:"known_hosts,omitempty"`
 	// Secrets are the saved passwords and keys' passphrases, deleted ones
 	// included as tombstones.
-	Secrets             []vault.Secret       `json:"secrets,omitempty"`
-	ShortcutPreferences *ShortcutPreferences `json:"shortcut_preferences,omitempty"`
+	Secrets              []vault.Secret        `json:"secrets,omitempty"`
+	ShortcutPreferences  *ShortcutPreferences  `json:"shortcut_preferences,omitempty"`
+	HeadscalePreferences *HeadscalePreferences `json:"headscale_preferences,omitempty"`
+}
+
+// HeadscalePreferences are portable settings exported only to backup files.
+type HeadscalePreferences struct {
+	Networks     []headscaleroute.Profile `json:"networks"`
+	ProbeSeconds int                      `json:"probe_seconds"`
 }
 
 type ShortcutPreferences struct {

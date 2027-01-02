@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"github.com/vivaui/viva/ui"
 	"motty/internal/headscaleroute"
@@ -23,11 +22,12 @@ import (
 )
 
 type headscaleService struct {
-	mu       sync.Mutex
-	path     string
-	profiles []headscaleroute.Profile
-	nodes    *headscaleroute.Manager
-	loadErr  error
+	mu           sync.Mutex
+	path         string
+	profiles     []headscaleroute.Profile
+	nodes        *headscaleroute.Manager
+	loadErr      error
+	probeSeconds int
 }
 
 var desktopHeadscale *headscaleService
@@ -38,12 +38,7 @@ func StartHeadscale(directory string) func() {
 	}
 	root := filepath.Join(directory, "headscale")
 	h := &headscaleService{path: filepath.Join(root, "profiles.json"), nodes: headscaleroute.New(root)}
-	content, err := os.ReadFile(h.path)
-	if err == nil {
-		h.loadErr = json.Unmarshal(content, &h.profiles)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		h.loadErr = err
-	}
+	h.loadErr = h.loadSettings()
 	desktopHeadscale = h
 	if h.loadErr == nil {
 		for _, p := range h.profiles {
@@ -87,14 +82,15 @@ func (h *headscaleService) put(p headscaleroute.Profile, remove bool) error {
 			}
 		}
 	}
-	data, err := json.MarshalIndent(profiles, "", "  ")
-	if err != nil {
+	return h.saveSettings(profiles, h.probeSeconds)
+}
+
+func writeHeadscaleConfig(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(h.path), 0o700); err != nil {
-		return err
-	}
-	temp, err := os.CreateTemp(filepath.Dir(h.path), "profiles-*.json")
+	temp, err := os.CreateTemp(dir, ".headscale-*.json")
 	if err != nil {
 		return err
 	}
@@ -103,11 +99,7 @@ func (h *headscaleService) put(p headscaleroute.Profile, remove bool) error {
 	if err := errors.Join(writeErr, temp.Close()); err != nil {
 		return err
 	}
-	if err := os.Rename(temp.Name(), h.path); err != nil {
-		return err
-	}
-	h.profiles = profiles
-	return nil
+	return os.Rename(temp.Name(), path)
 }
 
 func (h *headscaleService) dial(ctx context.Context, id, address string) (net.Conn, error) {
@@ -152,6 +144,13 @@ func (state *State) hsText(en, zh string) string {
 
 var headscaleHostname = regexp.MustCompile("^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$")
 
+func validHeadscaleProfile(p headscaleroute.Profile) bool {
+	server, err := url.Parse(p.Control)
+	return err == nil && server.Scheme == "https" && server.Hostname() != "" && server.User == nil &&
+		server.RawQuery == "" && !server.ForceQuery && server.Fragment == "" &&
+		strings.TrimSpace(p.Label) != "" && headscaleHostname.MatchString(p.Hostname)
+}
+
 func headscaleKeyName(p headscaleroute.Profile) string {
 	scope := sha256.Sum256([]byte(strings.TrimRight(p.Control, "/")))
 	return "headscale:" + p.ID + ":" + hex.EncodeToString(scope[:])
@@ -185,9 +184,7 @@ func (state *State) openHeadscaleProfile(p headscaleroute.Profile) {
 		checkLabel: state.hsText("Connect when Motty starts", "随 Motty 启动时连接"), checked: p.AutoStart,
 		run: func(state *State, form *formDialog) string {
 			p.Label, p.Control, p.Hostname = strings.TrimSpace(form.value(0)), strings.TrimRight(strings.TrimSpace(form.value(1)), "/"), strings.TrimSpace(form.value(2))
-			server, err := url.Parse(p.Control)
-			if err != nil || server.Scheme != "https" || server.Hostname() == "" || server.User != nil ||
-				server.RawQuery != "" || server.ForceQuery || server.Fragment != "" || p.Label == "" || !headscaleHostname.MatchString(p.Hostname) {
+			if !validHeadscaleProfile(p) {
 				return state.hsText("Enter a name, an HTTPS control URL and a valid device hostname.", "请输入名称、HTTPS 控制服务器地址和有效的设备名。")
 			}
 			if p.ID == "" {

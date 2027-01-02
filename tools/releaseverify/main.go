@@ -317,6 +317,8 @@ func expectedAssets(version, notes string) []string {
 	assets := []string{
 		"motty-" + version + "-darwin-arm64.dmg",
 		"motty-" + version + "-darwin-amd64.dmg",
+		"motty-" + version + "-darwin-arm64.pkg",
+		"motty-" + version + "-darwin-amd64.pkg",
 		"motty-" + version + "-darwin-arm64.zip",
 		"motty-" + version + "-darwin-amd64.zip",
 		"motty-" + version + "-linux-arm64.tar.gz",

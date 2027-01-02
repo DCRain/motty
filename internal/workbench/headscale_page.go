@@ -14,6 +14,7 @@ import (
 var hitHeadscale = tree.ID(shellHits, "headscale")
 
 type headscalePageState struct {
+	readiness      headscaleroute.ClientReadiness
 	statuses       map[headscaleroute.Profile]headscaleroute.Status
 	nodeNetwork    headscaleroute.Profile
 	nodes          []headscaleroute.Node
@@ -25,10 +26,14 @@ type headscalePageState struct {
 	watchSession   uint64
 	watchRetry     time.Time
 	refreshPending bool
-	measurements   map[headscaleMeasurementKey]headscaleMeasurement
+	probes         headscaleProbes
+	probeSeconds   int
 }
 
 func (page *headscalePageState) selectNetwork(id string) {
+	if page.selected != id {
+		page.probes.stopAutomatic()
+	}
 	page.selected = id
 	page.nextRefresh = time.Time{}
 }
@@ -93,14 +98,21 @@ func headscaleCurrentNetwork(profiles []headscaleroute.Profile, statuses map[hea
 
 func (state *State) refreshHeadscalePage(h *headscaleService, profiles []headscaleroute.Profile) {
 	page := &state.headscalePage
-	if len(profiles) == 0 || page.refreshing || time.Now().Before(page.nextRefresh) || state.options.Post == nil {
+	if page.refreshing || time.Now().Before(page.nextRefresh) || state.options.Post == nil {
 		return
 	}
 	page.refreshing = true
 	selected := page.selected
 	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		readiness := h.nodes.Readiness(ctx)
+		cancel()
 		statuses := make(map[headscaleroute.Profile]headscaleroute.Status, len(profiles))
 		for _, p := range profiles {
+			if readiness != headscaleroute.ClientReady {
+				statuses[p] = headscaleroute.Status{Phase: string(readiness)}
+				continue
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			status := h.nodes.Status(ctx, p)
 			cancel()
@@ -116,6 +128,7 @@ func (state *State) refreshHeadscalePage(h *headscaleService, profiles []headsca
 		}
 		state.options.Post(func() {
 			const interval = 3 * time.Second
+			page.readiness = readiness
 			page.statuses, page.nodeNetwork, page.nodes, page.nodeError = statuses, active, nodes, err
 			page.refreshing = false
 			page.nextRefresh = time.Now().Add(interval)
@@ -142,9 +155,11 @@ func (state *State) declareHeadscalePage() {
 	}
 	page := &state.headscalePage
 	profiles := h.list()
-	state.watchHeadscalePage(h, len(profiles) != 0)
+	state.watchHeadscalePage(h, len(profiles) != 0 && page.readiness == headscaleroute.ClientReady)
 	state.refreshHeadscalePage(h, profiles)
 	current := headscaleCurrentNetwork(profiles, page.statuses, page.selected)
+	page.probeSeconds = h.probeInterval()
+	state.updateHeadscaleAutoProbes(current)
 	width := state.catalogSectionBounds().Width
 	listWidth := float32(200)
 	if width < 850 {
@@ -154,7 +169,11 @@ func (state *State) declareHeadscalePage() {
 	compactNodes := width-listWidth-2*padding-gap < 740
 
 	ui.Column().Fill().Pad(padding).Gap(12).Children(func() {
-		ui.Text("Headscale").FontSize(18).Bold()
+		ui.Row().FillWidth().Gap(12).Items(ui.Center).Children(func() {
+			ui.Text("Headscale").FontSize(18).Bold().Grow(1)
+			state.declareHeadscaleProbeInterval(h)
+		})
+		state.declareHeadscaleClientGuide()
 		if h.loadErr != nil {
 			ui.Text(state.hsText("Could not load Headscale profiles.", "无法读取 Headscale 网络配置。"))
 			return
@@ -226,6 +245,9 @@ func (state *State) declareHeadscaleNetwork(h *headscaleService, p headscalerout
 		ui.Column().Grow(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Text(p.Label).Bold().Ellipsis().EllipsisTooltip(true)
 			detail := state.headscalePhaseLabel(status.Phase)
+			if status.Phase == string(headscaleroute.ClientMissing) || status.Phase == string(headscaleroute.ClientUnavailable) {
+				detail = state.hsText("Disconnected", "未连接")
+			}
 			ink := state.pal.muted
 			if status.Phase == "connected" {
 				ink = state.pal.success
@@ -394,6 +416,7 @@ func (state *State) headscaleSystemMessage(phase string) string {
 
 func (state *State) leaveHeadscalePage() {
 	page := &state.headscalePage
+	page.probes.stopAutomatic()
 	if page.watchCancel != nil {
 		page.watchCancel()
 		page.watchCancel = nil

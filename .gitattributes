@@ -19,3 +19,11 @@ internal/localshell/conpty/**/*.exe binary
 # Paint goldens are compared byte for byte; a checkout with core.autocrlf must
 # not rewrite their line endings.
 internal/workbench/testdata/paint/*.txt text eol=lf
+
+# Shell scripts used directly on Linux must keep their Unix line endings.
+tools/release.sh text eol=lf
+tools/linux-system-network/*.sh text eol=lf
+tools/macos-system-network/* text eol=lf
+
+# Keep unified diff context and its leading space byte-for-byte.
+third_party/viva/linux-native-package-hooks.patch text eol=lf whitespace=-blank-at-eol,-space-before-tab
