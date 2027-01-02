@@ -305,6 +305,8 @@ type Config struct {
 	Host string
 	Port uint16
 	User string
+	// DialNetwork is the exclusive TCP route for an application-managed network.
+	DialNetwork func(context.Context, string) (net.Conn, error) `json:"-"`
 	// ProxyJumps routes the target connection through independently verified and
 	// authenticated SSH endpoints, ordered outermost to innermost. An empty slice
 	// connects directly.
@@ -1228,6 +1230,18 @@ func tcpDialer(timeout time.Duration) net.Dialer {
 // through the outbound proxy when one is set for it.
 func (conn *Conn) dialTCP(endpoint Endpoint) (net.Conn, error) {
 	address := endpoint.address()
+	if conn.config.DialNetwork != nil {
+		ctx := conn.ctx
+		if conn.config.DialTimeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, conn.config.DialTimeout)
+			defer cancel()
+		}
+		index := conn.startTiming(endpoint, ConnectTransport)
+		socket, err := conn.config.DialNetwork(ctx, address)
+		conn.finishTiming(index, err != nil)
+		return socket, err
+	}
 	if conn.config.Proxy.Uses(address) {
 		index := conn.startTiming(endpoint, ConnectTransport)
 		socket, err := conn.config.Proxy.DialAs(conn.ctx, conn.config.DialTimeout, address, endpoint.User)

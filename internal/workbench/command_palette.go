@@ -234,7 +234,9 @@ func (state *State) rebuildCommandPalette() {
 	full := !state.terminalOnly
 	if full {
 		for _, page := range state.navPages() {
-			palette.add(state.navPageLabel(page.page), page.id)
+			if state.navPageAvailable(page.page) {
+				palette.add(state.navPageLabel(page.page), page.id)
+			}
 		}
 	}
 	if !state.elevated {

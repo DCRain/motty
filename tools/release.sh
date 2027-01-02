@@ -423,6 +423,12 @@ build_package() {
 			return 1
 		fi
 	fi
+	if [ "$target" = windows ] && [ "$arch" = amd64 ]; then
+		local setup="$out/motty-$version-windows-amd64-setup.exe"
+		go run ./tools/windows-context-menu/installer -program "$program" -out "$setup" || return
+		"$work/viva-cli" sign --target windows --program "$setup" || return
+		return
+	fi
 	"$work/viva-cli" package --target "$target" --arch "$arch" --program "$program" "${conpty[@]+"${conpty[@]}"}" "$@"
 }
 package() { build_package "$@" 2>&1 | sed 's/^/   /'; }

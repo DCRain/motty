@@ -84,7 +84,7 @@ func (state *State) declareAppNavigationMenu() {
 	ui.PopupLayer(dialogLayer)
 	ui.MenuAt(&nav.menu, nav.anchor, func(menu *ui.MenuItems) {
 		for _, page := range state.navPages() {
-			if !state.hiddenNav.has(page.page) && menu.Item(state.navPageLabel(page.page)).Clicked() {
+			if !state.hiddenNav.has(page.page) && state.navPageAvailable(page.page) && menu.Item(state.navPageLabel(page.page)).Clicked() {
 				ui.After(func() { state.click(page.id, true) })
 			}
 		}

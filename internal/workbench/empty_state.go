@@ -56,6 +56,8 @@ func (state *State) declareCatalogSection() {
 		state.declareKeysWorkspace()
 	case sectionForwards:
 		state.declareForwardsWorkspace()
+	case sectionHeadscale:
+		state.declareHeadscalePage()
 	case sectionProxies:
 		state.declareProxiesWorkspace()
 	case sectionKnownHosts:

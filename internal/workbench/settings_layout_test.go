@@ -562,6 +562,9 @@ func TestSettingsSidebarRespectsCustomOrder(t *testing.T) {
 		state.Paint(&canvas, gfx.Size{Width: 1280, Height: 900})
 		var top, previous float32
 		for i, item := range state.navPages() {
+			if !state.navPageShown(item.page) {
+				continue
+			}
 			h, ok := hitByID(&canvas, item.id)
 			if !ok {
 				t.Fatalf("page %d is missing", i)

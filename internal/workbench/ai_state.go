@@ -1351,12 +1351,16 @@ func (state *State) aiSendRequest(fresh bool, pending *aiPendingRun, answerOnly 
 		config.Tools = tools.InApp()
 		if !browserPlatform() && !state.elevated {
 			config.Tools = append(config.Tools, storageAgentCatalog(true)...)
+			config.Tools = append(config.Tools, headscaleTools(true)...)
 			config.RunTool = func(ctx context.Context, name string, raw []byte) gate.Result {
 				if isStorageAgentTool(name) {
 					if name == storageSign && config.Gate.Approver == nil {
 						return storageAgentError(errStorageAgentDenied)
 					}
 					return state.runStorageAgentTool(ctx, name, raw, true, config.Gate.Approver)
+				}
+				if isHeadscaleTool(name) {
+					return state.runHeadscaleTool(ctx, name, raw, config.Gate.Approver != nil, config.Gate.Approver)
 				}
 				return config.Gate.Run(ctx, name, raw)
 			}

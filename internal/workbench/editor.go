@@ -28,6 +28,7 @@ import (
 // hostEditor holds the New Host dialog state: one text editor per field.
 // Keyboard focus belongs to the runtime; the dialog never tracks it.
 type hostEditor struct {
+	headscaleID string
 	storageForm storageEditor
 	expect      expectDraft
 	// sshDefaults are the Connection settings' defaults for the new SSH host
@@ -638,6 +639,7 @@ func (editor *hostEditor) load(host Host) {
 	editor.sixelMode = host.SixelMode
 	editor.autoRecord = host.AutoRecord
 	editor.proxy, editor.proxyProfile, editor.proxyBypass = cloneOutboundProxy(host.Proxy), host.ProxyProfile, host.ProxyBypass
+	editor.headscaleID = host.HeadscaleID
 	editor.proxyPassword = ""
 	editor.transfer = host.Transfer
 	editor.startFoldersOpen = false
@@ -655,7 +657,7 @@ func (editor *hostEditor) load(host Host) {
 	}
 	editor.remoteStart.Insert(host.SFTPRemoteStart)
 	editor.advancedOpen = host.Protocol.usesSSH() && (host.Algo != nil || host.ForwardX11 || host.AgentForward || host.ShareTabs || host.interactiveOnly() || host.NoHistory || host.NoShellIntegration || host.SixelMode != hostSixelDefault || host.AutoRecord || host.IdentitiesOnly || host.SkipGlobalLogin || host.LoginCommand != "" || host.LoginSnippet != "" || host.LoginPrompt != "" || host.SetEnv != "" || host.LoginCommandPolicy != loginFailureStop)
-	if host.Protocol.usesSSH() && (host.ContainerTool != "" || host.isSSH() && host.Transfer != transferAuto || host.SFTPLocalStart != "" || host.SFTPRemoteStart != "" || host.Encoding != "" || host.Proxy != nil || host.ProxyBypass != "" || host.ProxyProfile != "" || host.loginSteps.key() != "") {
+	if host.Protocol.usesSSH() && (host.ContainerTool != "" || host.isSSH() && host.Transfer != transferAuto || host.SFTPLocalStart != "" || host.SFTPRemoteStart != "" || host.Encoding != "" || host.Proxy != nil || host.ProxyBypass != "" || host.ProxyProfile != "" || host.HeadscaleID != "" || host.loginSteps.key() != "") {
 		editor.advancedOpen = true
 	}
 	if idleKeepAliveProtocol(host.Protocol) && (host.IdleKeepAlive > 0 || host.IdleInput != idleInputProtocolDefault) {
@@ -904,6 +906,9 @@ func (editor *hostEditor) host(id uint32) Host {
 	}
 	if editor.protocol == protocolSFTP {
 		host.Encoding = ""
+	}
+	if editor.protocol == protocolSFTP || editor.protocol == protocolSSH && editor.terminal == terminalSSH {
+		host.HeadscaleID = editor.headscaleID
 	}
 	if editor.protocol == protocolADB {
 		host.AutoMirror = editor.autoMirror

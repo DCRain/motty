@@ -268,5 +268,5 @@ func (state *State) navigationRailWidth() float32 {
 
 // navPageShown reports whether the sidebar has a row for the page.
 func (state *State) navPageShown(page navPage) bool {
-	return !state.terminalOnly && !state.appNavigationPagesHidden() && !state.hiddenNav.has(page)
+	return !state.terminalOnly && !state.appNavigationPagesHidden() && !state.hiddenNav.has(page) && state.navPageAvailable(page)
 }

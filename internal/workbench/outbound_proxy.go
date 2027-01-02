@@ -800,6 +800,7 @@ func (state *State) declareHostProxyRow() ui.Box {
 			Background(state.pal.surface).Border(1, state.pal.line).Radius(radius.control).Children(func() {
 			ui.Text(state.hostProxyDescription()).FontSize(metrics.FontSizeS).Color(state.pal.muted).Ellipsis().Grow(1)
 			form.body.proxyAction = ui.Button(m.ProxyConfigure).XSmall().Outline().Shrink(0).Hit(hitHostProxyConfigure, m.ProxyConfigure)
+			state.declareHeadscaleHostChoice()
 		})
 	})
 	return field

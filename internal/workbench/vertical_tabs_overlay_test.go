@@ -69,6 +69,9 @@ func TestVerticalSidebarKeepsSessionColumnWhenNavigationFolds(t *testing.T) {
 	}
 	clickSnapshotHit(t, view, hitAppNavigation)
 	for _, page := range state.navPages() {
+		if !state.navPageAvailable(page.page) {
+			continue
+		}
 		label := state.navPageLabel(page.page)
 		if _, ok := snapshotMenuHit(view, label); !ok {
 			t.Errorf("missing folded page %q in the menu", label)

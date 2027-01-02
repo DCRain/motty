@@ -128,6 +128,11 @@ func main() {
 	// The hub is how an agent reaches the sessions of a window. An elevated window
 	// is never offered to one: it would be an agent in an administrator's shell.
 	hub := workbench.NewAIHub(aiDatabasePath(datadir.Current().Dir))
+	if !elevatedRun {
+		if path := stateDatabasePath(); path != "" {
+			defer workbench.StartHeadscale(filepath.Dir(path))()
+		}
+	}
 	// Security-key agents started for a connection are stopped on quit; a
 	// connection normally does this itself, but a quit can outrun one.
 	defer workbench.ShutdownSecurityKeyAgents()

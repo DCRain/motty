@@ -1,8 +1,10 @@
 package workbench
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"net"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -94,6 +96,7 @@ type hostCatalog struct {
 
 // connectEnv is what resolving a connection needs beyond the catalog.
 type connectEnv struct {
+	HeadscaleDial func(context.Context, string, string) (net.Conn, error)
 	// KnownHostsPath is the file of trusted host keys.
 	KnownHostsPath string
 	// Notify is called after every change of the connection's status.
@@ -653,6 +656,7 @@ func (catalog *hostCatalog) sshConfigFor(host, proxyHost Host, env connectEnv) (
 	config.AcceptNewHostKeys = catalog.acceptNewHostKeysFor(host, synced)
 	config.OpenSSHKnownHosts = sshconn.OpenSSHKnownHostsFiles()
 	chain, valid, pendingRelayTarget := catalog.resolveProxyChain(host, true, nil)
+	headscaleRoute(&config, &route, host, proxyHost, env, chain)
 	route.pendingRelayTarget = pendingRelayTarget
 	// Non-interactive callers cannot answer a per-host login prompt. Never
 	// let the transport substitute the local account, including on a hop.

@@ -276,6 +276,7 @@ func parseHostSixelMode(value string) hostSixelMode {
 // in a host catalog. Fields a protocol does not use stay empty, and a file
 // without any of them describes an SSH host as before.
 type savedTransport struct {
+	HeadscaleID   string            `json:"headscale_id,omitempty"`
 	Storage       *storageSettings  `json:"storage,omitempty"`
 	FTPMode       ftpclient.TLSMode `json:"ftp_mode,omitempty"`
 	ContainerTool string            `json:"container_tool,omitempty"`
@@ -454,7 +455,7 @@ func (host Host) transport() savedTransport {
 	if host.Protocol.storage() {
 		return savedTransport{Protocol: host.Protocol.storageName(), Storage: &host.Storage}
 	}
-	transport := savedTransport{Proxy: savedHostProxy(host.Proxy), Credential: host.Credential,
+	transport := savedTransport{HeadscaleID: host.HeadscaleID, Proxy: savedHostProxy(host.Proxy), Credential: host.Credential,
 		ProxyProfile: host.ProxyProfile, ProxyBypass: host.ProxyBypass,
 		AppendTOTP: host.supportsPasswordTOTP() && host.AppendTOTP,
 		EnterCRLF:  host.Protocol.hasEnterKeyChoice() && host.EnterCRLF}
@@ -578,6 +579,7 @@ func (host Host) transport() savedTransport {
 // serial line that cannot be used, so a damaged entry is dropped rather than
 // opened with a guess.
 func (host *Host) applyTransport(transport savedTransport) bool {
+	host.HeadscaleID = strings.TrimSpace(transport.HeadscaleID)
 	host.Proxy = restoredHostProxy(transport.Proxy)
 	host.Credential = strings.TrimSpace(transport.Credential)
 	host.AppendTOTP = false
@@ -843,6 +845,9 @@ func validWebURL(raw string) bool {
 // terminal transport is part of an SSH destination: typing its SSH address must
 // not silently open the mosh host saved for it.
 func sameEndpoint(a Host, b Host) bool {
+	if a.HeadscaleID != b.HeadscaleID {
+		return false
+	}
 	if a.isWSL() && b.isWSL() {
 		return strings.EqualFold(a.Address, b.Address) && a.User == b.User
 	}

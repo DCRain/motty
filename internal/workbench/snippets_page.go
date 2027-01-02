@@ -1246,6 +1246,9 @@ func (state *State) setActiveSection(section uint8) {
 		state.cancelCtrlCArm()
 	}
 	section = state.terminalOnlySection(section)
+	if state.activeSection == sectionHeadscale && section != sectionHeadscale {
+		state.leaveHeadscalePage()
+	}
 	if state.activeSection == sectionSnippets && section != sectionSnippets {
 		state.leaveSnippetsSection()
 	}

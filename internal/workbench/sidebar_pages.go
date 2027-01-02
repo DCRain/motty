@@ -23,6 +23,7 @@ const (
 	navPageKnownHosts
 	navPageSnippets
 	navPageNotes
+	navPageHeadscale
 	navPageCount
 )
 
@@ -69,6 +70,8 @@ func (page navPage) key() string {
 		return "snippets"
 	case navPageNotes:
 		return "notes"
+	case navPageHeadscale:
+		return "headscale"
 	}
 	return ""
 }
@@ -131,6 +134,7 @@ var sidebarPages = [...]sidebarPage{
 	{navPageKeychain, hitKeychain, iconKey, sectionKeys},
 	{navPageProxies, hitProxies, iconGlobe, sectionProxies},
 	{navPageForwards, hitPortForwarding, iconForward, sectionForwards},
+	{navPageHeadscale, hitHeadscale, iconGlobe, sectionHeadscale},
 	{navPageKnownHosts, hitKnownHosts, iconKnown, sectionKnownHosts},
 	{navPageSnippets, hitSnippets, iconSnippets, sectionSnippets},
 	{navPageNotes, hitNotes, iconNotebook, sectionNotes},
@@ -177,6 +181,12 @@ func (state *State) setNavOrder(keys []string) {
 		}
 		seen[page] = true
 		pages = append(pages, item)
+	}
+	if seen[navPageForwards] && !seen[navPageHeadscale] {
+		index := slices.IndexFunc(pages, func(item sidebarPage) bool { return item.page == navPageForwards })
+		item, _ := sidebarPageFor(navPageHeadscale)
+		pages = slices.Insert(pages, index+1, item)
+		seen[navPageHeadscale] = true
 	}
 	for _, item := range sidebarPages {
 		if !seen[item.page] {
@@ -248,6 +258,8 @@ func (state *State) navPageLabel(page navPage) string {
 		return m.NavKnownHosts
 	case navPageSnippets:
 		return m.NavSnippets
+	case navPageHeadscale:
+		return "Headscale"
 	case navPageNotes:
 		return state.noteText("Notes", "笔记", "Заметки")
 	}

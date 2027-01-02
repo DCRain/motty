@@ -528,6 +528,7 @@ const (
 	sectionWorkspaces
 	// sectionDocument is a file or note editor hosted as a tab in the main window.
 	sectionDocument
+	sectionHeadscale
 )
 
 // State owns the complete interactive state of the window.
@@ -1494,6 +1495,8 @@ type State struct {
 	hostBatch    hostBatchEditState
 	formSerial   uint32
 
+	headscalePage headscalePageState
+
 	desktopSecurity desktopSecurityDialog
 	// syncEpoch changes whenever the cloud service is replaced or cleared, so work
 	// that started against the old one can tell its result no longer belongs here.
@@ -1735,6 +1738,7 @@ func (state *State) Close() {
 	if state == nil || state.closed {
 		return
 	}
+	state.leaveHeadscalePage()
 	if state.cancelLockAction != nil {
 		state.cancelLockAction()
 	}
@@ -3055,6 +3059,7 @@ func (state *State) click(id gfx.ID, feedback bool) {
 		state.clearBroadcast()
 		state.setActiveSection(sectionForwards)
 		state.save()
+	case state.clickHeadscale(id):
 	case state.documentTabClick(id):
 	case state.remoteToolPanelClick(id):
 	case state.clickNotes(id):

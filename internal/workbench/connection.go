@@ -1292,6 +1292,9 @@ func (state *State) connectionEnv(notify func()) connectEnv {
 	// tracing as soon as it is turned off.
 	env.SSHDebugLog = state.writeSSHDebugLog
 	env.SSHDebugEnabled = state.sshDebugLogEnabled
+	if desktopHeadscale != nil && !state.elevated {
+		env.HeadscaleDial = desktopHeadscale.dial
+	}
 	if state.secrets.vault != nil {
 		env.Passwords = connectionSecrets{vault: state.secrets.vault}
 	}
